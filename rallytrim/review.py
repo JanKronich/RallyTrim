@@ -414,7 +414,7 @@ def api_review(key):
         before = sum(1 for r in d["rallies"] if r["status"] == "pending")
         d = refresh(v)
         d["renewed"] = {"before": before, "after": sum(1 for r in d["rallies"] if r["status"] == "pending")}
-    return jsonify({"state": "ready", "sure_margin": SURE_MARGIN, **d})
+    return jsonify({"state": "ready", "sure_margin": SURE_MARGIN, "can_learn": model.has_bundle(), **d})
 
 
 @app.post("/api/review/<key>")
@@ -444,7 +444,7 @@ def api_redetect(key):
     after = float(body["after"]) if isinstance(body.get("after"), (int, float)) else None
     end_pad = min(3.0, max(0.0, float(body["end_pad"]))) if isinstance(body.get("end_pad"), (int, float)) else None
     if has_embeddings(v):
-        return jsonify({"state": "ready", "sure_margin": SURE_MARGIN,
+        return jsonify({"state": "ready", "sure_margin": SURE_MARGIN, "can_learn": model.has_bundle(),
                         **refresh(v, min_len, strictness=strict, after=after, adapt=body.get("adapt", True) is not False, end_pad=end_pad)})
     job = detect_job(v, min_len if min_len is not None else 3.0)
     return jsonify({"state": job.state, **job_state(job.name)})

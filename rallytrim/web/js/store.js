@@ -37,6 +37,7 @@ export class Session extends EventTarget {
     this.data = {rallies: d.rallies || [], cuts: d.cuts || [], fully_reviewed: !!d.fully_reviewed, params: d.params || {}};
     this.rev = d.rev || 0;
     if (d.sure_margin != null) this.sureMargin = d.sure_margin;
+    if (d.can_learn != null) this.canLearn = d.can_learn;
     this.renewed = d.renewed || null;
     this.sel = this.sel.filter(id => this.data.rallies.some(r => r.id === id));
   }

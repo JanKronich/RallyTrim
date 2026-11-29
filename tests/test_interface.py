@@ -211,6 +211,7 @@ class SureMarginInResponse(Sandbox):
         self.analysed(v)
         d = self.client.get(f"/api/review/{self.key(v)}").get_json()
         self.assertEqual(d["sure_margin"], SURE_MARGIN)
+        self.assertFalse(d["can_learn"])  # base model only: no learning while reviewing yet
 
 
 class Health(Sandbox):

@@ -187,12 +187,13 @@ export async function mount(root, {key}, app) {
     if (!pref.get('learn_live', true)) learnInfo.textContent = '';
     else if (learning) learnInfo.textContent = '🧠 Die Erkennung lernt gerade aus deinen Entscheidungen …';
     else if (s.data?.fully_reviewed) learnInfo.textContent = '';
+    else if (!s.canLearn) learnInfo.textContent = '🧠 Das Mitlernen beginnt, sobald ein eigenes Modell da ist: nach 3 fertig geprüften Videos.';
     else if (acc < 3) learnInfo.textContent = `🧠 Ab 3 bestätigten Ballwechseln lernt die Erkennung in diesem Video mit (noch ${3 - acc}). Am meisten bringt es, wenn du die ersten genau zuschneidest: Ränder ziehen, Zusammengeklebtes teilen.`;
     else learnInfo.textContent = `🧠 Lernt mit: nach ${LEARN_EVERY} Entscheidungen werden die Vorschläge weiter hinten verbessert (noch ${Math.max(0, LEARN_EVERY - sinceLearn)}).`;
   }
   async function maybeLearn() {
     renderLearn();
-    if (!pref.get('learn_live', true) || learning || sinceLearn < LEARN_EVERY || s.data?.fully_reviewed) return;
+    if (!pref.get('learn_live', true) || !s.canLearn || learning || sinceLearn < LEARN_EVERY || s.data?.fully_reviewed) return;
     if (ops.counts(s.rallies).accepted < 3) return;
     learning = true; sinceLearn = 0; renderLearn();
     const cur = s.current;
