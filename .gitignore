@@ -1,0 +1,22 @@
+# environment and caches
+.venv/
+__pycache__/
+*.pyc
+.claude/
+
+# your data never goes into the repository
+Videos/
+labels/
+output/
+Exporte/
+models/*.joblib
+requirements-lock.txt
+
+# media and large files
+*.mp4
+*.mov
+*.mkv
+*.m4v
+*.zip
+*.pt
+*.onnx

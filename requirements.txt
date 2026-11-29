@@ -1,0 +1,8 @@
+# Install PyTorch with CUDA first (see README), otherwise pip picks a CPU-only build:
+#   pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+numpy
+scipy
+opencv-python
+scikit-learn
+joblib
+flask
