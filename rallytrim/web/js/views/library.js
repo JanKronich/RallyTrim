@@ -13,7 +13,7 @@ export async function mount(root, params, app) {
 
   root.append(h('div', {class: 'page'},
     h('h2', {}, 'Videos'),
-    h('div', {class: 'dim'}, 'Wähle ein Video zum Prüfen. Neue Videos werden im Hintergrund erkannt und sind danach sofort prüfbar.'),
+    h('div', {class: 'dim'}, 'Wähle ein Video zum Prüfen. Videos oder Ordner kannst du auch ins Fenster ziehen. Neue Videos werden im Hintergrund erkannt.'),
     h('div', {class: 'toolbar'},
       h('button', {class: 'primary big', onclick: addVideo}, '＋ Video öffnen'),
       h('button', {class: 'big', onclick: addFolder, title: 'Alle Videos eines Ordners hinzufügen und im Hintergrund erkennen'}, '📁 Ordner hinzufügen'),
@@ -110,6 +110,7 @@ export async function mount(root, params, app) {
       clearTimeout(reloadT); reloadT = setTimeout(load, 500);
     } else if (job && job.name.startsWith('detect:')) render();
   });
+  window.addEventListener('videos-added', load);
   await load();
-  return () => { dead = true; off(); clearTimeout(reloadT); };
+  return () => { window.removeEventListener('videos-added', load); dead = true; off(); clearTimeout(reloadT); };
 }

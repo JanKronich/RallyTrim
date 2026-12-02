@@ -606,9 +606,121 @@ def download_zip(key):
     return resp
 
 
+def selected_rallies(review: dict | None, include: str):
+    """The pieces an export of `include` ('all' | 'accepted' | 'starred') consists of; cut ranges are left out."""
+    from .detect import Rally
+
+    wanted = ("accepted", "pending") if include in ("all", "starred") else ("accepted",)
+    cuts = (review or {}).get("cuts", [])
+    return [Rally(a, b, 0) for r in (review or {}).get("rallies", [])
+            if r["status"] in wanted and (include != "starred" or r.get("star"))
+            for a, b in subtract_cuts(r["start"], r["end"], cuts) if b - a >= 0.5]
+
+
+_rate_cache: dict = {}  # (video key, quality) -> bytes per second
+
+
+@app.post("/api/estimate/<key>")
+def api_estimate(key):
+    """Expected size of an export. Takes a few seconds the first time per video and quality (sample encodes)."""
+    from .export import sample_rate
+
+    v = video_by_key(key)
+    body = request.get_json(silent=True) or {}
+    include, quality = body.get("include", "all"), body.get("quality", "original")
+    if include not in ("all", "accepted", "starred") or quality not in ("original", "compact", "small", "size"):
+        return jsonify({"ok": False, "msg": "Unbekannte Auswahl."}), 400
+    rallies = selected_rallies(store.load(v), include)
+    if not rallies:
+        return jsonify({"ok": True, "seconds": 0, "mb": 0, "compilation_mb": 0})
+    seconds = sum(r.end - r.start for r in rallies)
+    preset = "original" if quality == "size" else quality
+    cache_key = (key, preset)
+    if cache_key not in _rate_cache:
+        try:
+            _rate_cache[cache_key] = sample_rate(v, rallies, preset)
+        except Exception as e:  # ffmpeg missing or unreadable video: no estimate, the export itself reports details
+            return jsonify({"ok": False, "msg": f"Keine Schätzung möglich ({type(e).__name__})."}), 500
+    mb = _rate_cache[cache_key] * seconds / 1048576
+    comp, limited = mb, False
+    if quality == "size":
+        try:
+            limit = float(body.get("max_mb"))
+        except (TypeError, ValueError):
+            limit = None
+        if limit and mb > limit:
+            comp, limited = limit * 0.95, True
+    return jsonify({"ok": True, "seconds": round(seconds, 1), "mb": round(mb, 1), "compilation_mb": round(comp, 1), "limited": limited})
+
+
+# ---- drag & drop: a browser never tells where a dropped file lives, so it is copied into Videos/ ----------------
+def _safe_name(name: str) -> str:
+    name = "".join(c for c in Path(str(name).replace("\\", "/")).name if c not in '<>:"|?*' and ord(c) >= 32)
+    return name.strip(" .")
+
+
+def _find_same(name: str, size: int) -> Path | None:
+    """A video with this name and size that the app already knows (listed or taken off the list)."""
+    candidates = videos() + [Path(p) for p in hidden()]
+    return next((p for p in candidates if p.name.lower() == name.lower() and p.is_file() and p.stat().st_size == size), None)
+
+
+def _added(p: Path):
+    add_to_library([p])
+    key = video_key(p)
+    if store.load(p) is None and not has_embeddings(p):
+        detect_job(p, _min_len(request.args.get("min_len")), PRIORITY_BACKGROUND)
+    return key
+
+
+@app.post("/api/upload/check")
+def api_upload_check():
+    """Is this video already there? Then nothing needs to be copied."""
+    body = request.get_json(silent=True) or {}
+    name, size = _safe_name(body.get("name", "")), body.get("size")
+    if Path(name).suffix.lower().lstrip(".") not in VIDEO_EXTS or not isinstance(size, int):
+        return jsonify({"ok": False, "msg": f"„{name}“ ist kein unterstütztes Video ({', '.join(VIDEO_EXTS)})."}), 400
+    p = _find_same(name, size)
+    return jsonify({"ok": True, "id": _added(p) if p else None})
+
+
+@app.put("/api/upload")
+def api_upload():
+    """Store a dropped video in Videos/ (streamed to disk). PUT on purpose: other web sites cannot send it here
+    without the browser asking this server first, which it never allows."""
+    import shutil
+
+    name = _safe_name(request.args.get("name", ""))
+    folder = _safe_name(request.args.get("folder", ""))
+    size = request.content_length
+    if Path(name).suffix.lower().lstrip(".") not in VIDEO_EXTS or not size:
+        return jsonify({"ok": False, "msg": "Kein unterstütztes Video."}), 400
+    target_dir = VIDEO_DIRS[0] / folder if folder and folder != "output" else VIDEO_DIRS[0]
+    target_dir.mkdir(parents=True, exist_ok=True)
+    if shutil.disk_usage(target_dir).free < size + 1024 ** 3:
+        return jsonify({"ok": False, "msg": "Nicht genug Speicherplatz für eine Kopie des Videos."}), 507
+    target, n = target_dir / name, 2
+    while target.exists():  # never overwrite
+        target = target_dir / f"{Path(name).stem} ({n}){Path(name).suffix}"
+        n += 1
+    part = target.with_name(target.name + ".part")
+    written = 0
+    try:
+        with open(part, "wb") as f:
+            while chunk := request.stream.read(1 << 20):
+                f.write(chunk)
+                written += len(chunk)
+        if written != size:
+            raise OSError("Übertragung abgebrochen")
+        part.rename(target)
+    except OSError as e:
+        part.unlink(missing_ok=True)
+        return jsonify({"ok": False, "msg": f"Konnte nicht gespeichert werden: {e}"}), 500
+    return jsonify({"ok": True, "id": _added(target)})
+
+
 @app.post("/api/export/<key>")
 def api_export(key):
-    from .detect import Rally
     from .export import export
 
     v = video_by_key(key)
@@ -617,10 +729,7 @@ def api_export(key):
     include = body.get("include", "accepted")  # all = everything except rejected; accepted = only confirmed; starred = highlights
     if include not in ("all", "accepted", "starred"):
         return jsonify({"ok": False, "msg": "Unbekannte Auswahl."}), 400
-    wanted = ("accepted", "pending") if include in ("all", "starred") else ("accepted",)
-    cuts = (d or {}).get("cuts", [])
-    acc = [Rally(a, b, 0) for r in (d or {}).get("rallies", []) if r["status"] in wanted and (include != "starred" or r.get("star"))
-           for a, b in subtract_cuts(r["start"], r["end"], cuts) if b - a >= 0.5]  # cut ranges are not exported
+    acc = selected_rallies(d, include)
     if not acc:
         return jsonify({"ok": False, "msg": {"all": "Keine Ballwechsel zum Exportieren.", "accepted": "Keine bestätigten Ballwechsel zum Exportieren.",
                                              "starred": "Keine Highlights (★) markiert."}[include]}), 400

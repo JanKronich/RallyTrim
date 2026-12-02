@@ -23,6 +23,31 @@ def cut(video: Path, start: float, end: float, out: Path, enc: list[str]):
     subprocess.run(cmd, check=True)
 
 
+SAMPLE_SECONDS = 2.0
+
+
+def sample_rate(video: Path, rallies, quality: str, samples: int = 3) -> float:
+    """Bytes per second of video the preset produces for this video, measured by encoding a few short pieces taken
+    from different rallies (the size of a re-encode depends mostly on the picture, so it cannot be read off the source)."""
+    p = PRESETS["original" if quality == "size" else quality]
+    enc = _enc_args(p["crf"], p["height"], p["abitrate"])
+    picks = sorted({min(len(rallies) - 1, int((k + 0.5) * len(rallies) / samples)) for k in range(samples)})
+    size, seconds = 0, 0.0
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        for i in picks:
+            r = rallies[i]
+            length = min(SAMPLE_SECONDS, r.end - r.start)
+            start = r.start + (r.end - r.start - length) / 2
+            out = tmp / f"sample_{i}.mp4"
+            cut(video, start, start + length, out, enc)
+            size += out.stat().st_size
+            seconds += length
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return size / max(seconds, 0.1)
+
+
 def size_plan(total_seconds: float, max_mb: float):
     """Video bitrate (kbit/s) and output height that let a file of this length stay under max_mb (7 % safety margin)."""
     kbps = int(max_mb * 1024 * 1024 * 8 * 0.93 / max(total_seconds, 1) / 1000 - AUDIO_KBPS)

@@ -1,6 +1,7 @@
 // App shell: navigation between the views, header (jobs, save state, version), menu, help.
 import {$, api, h, pref, toast} from './util.js';
 import {showIntro} from './views/intro.js';
+import {setupDrop} from './drop.js';
 import {activeJobs, onJobs, pct, startJobFeed} from './jobs.js';
 import * as library from './views/library.js';
 import * as review from './views/review.js';
@@ -139,5 +140,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
 window.addEventListener('hashchange', route);
 window.addEventListener('unhandledrejection', e => toast('Fehler: ' + (e.reason?.message || e.reason), {kind: 'err', ms: 8000}));
 startJobFeed();
+setupDrop(app);
 route();
 if (!pref.get('intro_seen', false)) showIntro(app);

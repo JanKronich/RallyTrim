@@ -30,13 +30,31 @@ export async function mount(root, {key}, app) {
   const nStar = () => rallies.filter(r => r.star && r.status !== 'rejected').length;
 
   const statBox = h('div', {class: 'stat'});
+  const sizeBox = h('div', {class: 'dim small', style: {marginTop: '8px'}});
+  let estTimer = null, estNo = 0;
+  const mbText = mb => mb >= 1000 ? `${(mb / 1024).toFixed(1).replace('.', ',')} GB` : `${Math.max(1, Math.round(mb))} MB`;
+  function estimate() {
+    clearTimeout(estTimer);
+    const no = ++estNo;
+    if (!pick().length || !(o.individual || o.compilation)) { sizeBox.textContent = ''; return; }
+    sizeBox.textContent = 'Dateigröße wird geschätzt …';
+    estTimer = setTimeout(async () => {
+      const r = await api(`/api/estimate/${enc(key)}`, JSONPOST({include: o.include, quality: o.quality, max_mb: o.max_mb}));
+      if (dead || no !== estNo) return;
+      if (!r.ok) { sizeBox.textContent = r.msg || ''; return; }
+      const parts = [];
+      if (o.compilation) parts.push(r.limited ? `Zusammenschnitt höchstens ${mbText(o.max_mb)}` : `Zusammenschnitt etwa ${mbText(r.compilation_mb)}`);
+      if (o.individual) parts.push(`Einzelclips zusammen etwa ${mbText(r.mb)}`);
+      sizeBox.textContent = `Geschätzte Größe: ${parts.join(' · ')} (aus kurzen Proben; meist auf etwa 20 % genau)`;
+    }, 300);
+  }
   const exportBtn = h('button', {class: 'primary big', onclick: run}, '⬇ Exportieren');
   const prog = h('div', {class: 'progress', hidden: true}, h('i', {style: {width: '0%'}}));
   const progText = h('div', {class: 'dim small'});
   const result = h('div');
   const choice = (group, value, label, sub) => h('button', {class: 'choice' + (o[group] === value ? ' on' : ''), onclick: () => { o[group] = value; save(); draw(); }},
     h('b', {}, label), h('span', {class: 'dim small'}, sub));
-  const maxIn = h('input', {type: 'number', min: 5, max: 5000, step: 5, value: o.max_mb, style: {width: '90px'}, onchange: () => { o.max_mb = parseFloat(maxIn.value) || 180; save(); }});
+  const maxIn = h('input', {type: 'number', min: 5, max: 5000, step: 5, value: o.max_mb, style: {width: '90px'}, onchange: () => { o.max_mb = parseFloat(maxIn.value) || 180; save(); estimate(); }});
   const box = (name, label) => h('label', {class: 'row'}, h('input', {type: 'checkbox', checked: o[name], onchange: e => { o[name] = e.target.checked; save(); draw(); }}), label);
   const save = () => { pref.set('exp_include', o.include); pref.set('exp_quality', o.quality); pref.set('exp_maxmb', o.max_mb); pref.set('exp_individual', o.individual); pref.set('exp_compilation', o.compilation); };
   const body = h('div');
@@ -66,7 +84,9 @@ export async function mount(root, {key}, app) {
       h('div', {class: 'panel'}, h('h3', {}, 'Ausgabe'),
         h('div', {class: 'row', style: {gap: '22px'}}, box('compilation', 'Zusammenschnitt (ein Video mit allen Ballwechseln)'), box('individual', 'Einzelclips (eine Datei pro Ballwechsel)'))),
       h('div', {class: 'row'}, exportBtn, h('div', {class: 'grow'}, prog, progText)),
+      sizeBox,
       result);
+    estimate();
   }
 
   async function run() {
@@ -98,5 +118,5 @@ export async function mount(root, {key}, app) {
   }
 
   draw(); showFiles();
-  return () => { dead = true; };
+  return () => { dead = true; clearTimeout(estTimer); };
 }
