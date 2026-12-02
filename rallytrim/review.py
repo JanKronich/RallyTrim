@@ -606,6 +606,13 @@ def download_zip(key):
     return resp
 
 
+def chapter_titles(review: dict | None, rallies) -> list[str]:
+    """One title per exported piece, numbered in export order; highlights get a star."""
+    stars = [(r["start"], r["end"]) for r in (review or {}).get("rallies", []) if r.get("star")]
+    return [f"Ballwechsel {i}" + (" ★" if any(r.start < b and a < r.end for a, b in stars) else "")
+            for i, r in enumerate(rallies, 1)]
+
+
 def selected_rallies(review: dict | None, include: str):
     """The pieces an export of `include` ('all' | 'accepted' | 'starred') consists of; cut ranges are left out."""
     from .detect import Rally
@@ -753,7 +760,7 @@ def api_export(key):
         out.mkdir(parents=True, exist_ok=True)
         (out / ".source").write_text(str(v.resolve()), encoding="utf-8")
         res = export(v, acc, out, progress=lambda f, t: report(f, t), quality=quality, max_mb=max_mb,
-                     individual=individual, compilation=compilation)
+                     individual=individual, compilation=compilation, titles=chapter_titles(d, acc))
         label = {"original": "Original", "compact": "Kompakt", "small": "Klein (720p)", "size": f"Größenlimit {max_mb or 0:.0f} MB"}[quality]
         msg = f"{len(acc)} Ballwechsel exportiert (Qualität: {label})."
         if res["compilation"]:

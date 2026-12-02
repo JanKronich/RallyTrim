@@ -2,6 +2,10 @@
 
 The version is shown in the app header and with `python -m rallytrim --version`.
 
+## 1.2.0 (2026-12-02)
+- Chapter marks in the compilation: players with chapter support (e.g. VLC) jump from rally to rally; highlights carry a ★. A timestamp list (`..._Kapitel.txt`) is written next to it.
+- Presentation mode ("📺 Vorführen" on the export page, in the review sidebar and the ⋯ menu of a video): shows the rallies one after another straight from the video, without exporting. Previous/next/again, pause, slow motion (0.5× and 0.25×), loop one rally, advance automatically, highlights only, full screen. Keys: ← → (or Page Up/Down of a presentation remote), Space, R, S, L, A, H, F, Esc.
+
 ## 1.1.0 (2026-12-02)
 - Drag & drop: drop videos or whole folders onto the window. The browser does not reveal where a dropped file lives, so it is copied into the program's `Videos/` folder (progress and cancel at the bottom right); a video with the same name and size that the app already knows is not copied again. Detection starts in the background. "Video öffnen" still uses a file where it is, without a copy.
 - Export page shows the expected file size before you export (measured from short sample encodes, a few seconds the first time; in a comparison on three videos it was 2-17 % above the real size).

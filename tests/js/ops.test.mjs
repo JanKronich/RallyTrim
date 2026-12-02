@@ -135,3 +135,10 @@ test('highlights: toggle, merge keeps them, counts', () => {
   const s = ops.split(rs, 15).rallies;
   assert.equal(s[0].star && s[1].star, true);               // both halves of a highlight stay highlights
 });
+
+test('presentation playlist: no rejected, cut ranges left out, highlights only', () => {
+  const rs = [{...R('a', 10, 20, 'accepted'), star: true}, R('b', 25, 30, 'rejected'), R('c', 40, 50)];
+  const list = ops.playlist(rs, [{start: 44, end: 46}], false);
+  assert.deepEqual(list.map(r => [r.start, r.end]), [[10, 20], [40, 44], [46, 50]]);
+  assert.deepEqual(ops.playlist(rs, [], true).map(r => r.start), [10]);
+});

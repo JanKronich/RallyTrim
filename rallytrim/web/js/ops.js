@@ -220,3 +220,15 @@ export function counts(rallies) {
   for (const r of rallies) { c[r.status]++; if (r.star && r.status !== 'rejected') c.starred++; }
   return c;
 }
+
+/** What the presentation mode shows: everything except rejected ones (or only highlights), cut ranges left out. */
+export function playlist(rallies, cuts, onlyStars) {
+  const out = [];
+  for (const r of rallies) {
+    if (r.status === 'rejected' || (onlyStars && !r.star)) continue;
+    let parts = [[r.start, r.end]];
+    for (const c of cuts || []) parts = parts.flatMap(([a, b]) => c.end <= a || c.start >= b ? [[a, b]] : [[a, c.start], [c.end, b]].filter(([x, y]) => y - x > 0));
+    for (const [start, end] of parts) if (end - start >= MIN_LEN) out.push({start, end, star: !!r.star});
+  }
+  return out;
+}

@@ -59,6 +59,7 @@ export async function mount(root, {key}, app) {
   const save = () => { pref.set('exp_include', o.include); pref.set('exp_quality', o.quality); pref.set('exp_maxmb', o.max_mb); pref.set('exp_individual', o.individual); pref.set('exp_compilation', o.compilation); };
   const body = h('div');
   page.append(h('div', {class: 'row'}, h('h2', {}, 'Exportieren'), h('span', {class: 'dim'}, v.name), h('span', {class: 'grow'}),
+    h('button', {title: 'Die Ballwechsel direkt hier im Vollbild zeigen, ohne Export', onclick: () => app.go(`#/present/${enc(key)}`)}, '📺 Vorführen'),
     h('button', {onclick: () => app.go(`#/review/${enc(key)}`)}, '← Zurück zum Prüfen')), body);
 
   function draw() {
@@ -114,6 +115,7 @@ export async function mount(root, {key}, app) {
       h('div', {class: 'row', style: {marginBottom: '8px'}},
         comp ? h('a', {class: 'btn primary', href: `/download/${enc(key)}/${enc(comp.name)}`}, `⬇ Zusammenschnitt (${comp.mb} MB)`) : '',
         h('a', {class: 'btn primary', href: `/download-zip/${enc(key)}`}, `⬇ Alles als ZIP (${files.reduce((a, f) => a + f.mb, 0).toFixed(1)} MB)`)),
+      comp ? h('div', {class: 'dim small', style: {marginBottom: '8px'}}, 'Der Zusammenschnitt hat Kapitelmarken: in VLC springst du mit „Nächstes/Vorheriges Kapitel“ von Ballwechsel zu Ballwechsel. Daneben liegt eine Zeitstempel-Liste (…_Kapitel.txt).') : '',
       clips.length ? h('div', {class: 'files'}, clips.map((f, i) => h('a', {href: `/download/${enc(key)}/${enc(f.name)}`, title: `${f.mb} MB`}, `⬇ Ballwechsel ${i + 1}`))) : ''));
   }
 

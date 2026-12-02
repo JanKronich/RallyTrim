@@ -12,7 +12,8 @@ The shipped base model was trained on **table tennis** videos only. The editing 
 - Timeline editing with the mouse: drag borders, draw new rallies, split, merge, cut away warm-ups and breaks, undo/redo
 - Fast checking: play all proposals one after another, search the gaps for missed rallies
 - Learns while you review, and again after you finish a video
-- Highlights and "best of" export; quality presets or a size limit
+- Highlights and "best of" export; quality presets or a size limit; chapter marks to jump between rallies
+- Presentation mode to show the rallies one after another, with slow motion and looping
 
 ## Setup (Windows)
 Requires Python 3.11 or newer, ffmpeg on PATH (`winget install Gyan.FFmpeg`) and ideally an NVIDIA GPU (without one the analysis runs on the CPU and is much slower).

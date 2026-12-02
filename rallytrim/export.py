@@ -66,14 +66,61 @@ def _two_pass(src: Path, dst: Path, kbps: int, height=None):
     subprocess.run([*base, "-pass", "2", "-c:a", "aac", "-b:a", f"{AUDIO_KBPS}k", "-movflags", "+faststart", str(dst)], check=True)
 
 
+def _seconds(path: Path) -> float:
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", str(path)],
+                         capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
+    return float(out.strip())
+
+
+def chapter_list(lengths, titles) -> list[tuple[float, float, str]]:
+    """(start, end, title) of every piece in the joined video."""
+    out, t = [], 0.0
+    for length, title in zip(lengths, titles):
+        out.append((t, t + length, title))
+        t += length
+    return out
+
+
+def ffmetadata(chapters) -> str:
+    def esc(s: str) -> str:
+        return "".join("\\" + c if c in "=;#\\\n" else c for c in s)
+
+    lines = [";FFMETADATA1"]
+    for start, end, title in chapters:
+        lines += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={round(start * 1000)}", f"END={round(end * 1000)}", f"title={esc(title)}"]
+    return "\n".join(lines) + "\n"
+
+
+def timestamp_list(chapters) -> str:
+    """"0:00 Ballwechsel 1" lines, e.g. to paste into a video description."""
+    def clock(t: float) -> str:
+        s = int(t)
+        return f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"{s // 60}:{s % 60:02d}"
+
+    return "".join(f"{clock(start)} {title}\n" for start, _, title in chapters)
+
+
+def add_chapters(video_file: Path, chapters):
+    """Write chapter marks into an MP4 without re-encoding."""
+    tmp = Path(tempfile.mkdtemp())
+    try:
+        meta, out = tmp / "chapters.txt", tmp / "out.mp4"
+        meta.write_text(ffmetadata(chapters), encoding="utf-8")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(video_file), "-i", str(meta), "-map", "0", "-map_metadata", "1",
+                        "-map_chapters", "1", "-c", "copy", "-movflags", "+faststart", str(out)], check=True)
+        shutil.move(str(out), str(video_file))
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 def export(video: Path, rallies, out_dir: Path, individual: bool = True, compilation: bool = True, progress=None,
-           quality: str = "original", max_mb: float | None = None):
+           quality: str = "original", max_mb: float | None = None, titles: list[str] | None = None):
     """quality: 'original' | 'compact' | 'small' | 'size'. With 'size' the compilation is encoded to stay under max_mb
     (resolution is lowered automatically if needed) and the single clips use the same resolution.
     Returns {'clips': [...], 'compilation': Path|None, 'note': str}."""
     out_dir.mkdir(parents=True, exist_ok=True)
     # remove files of an earlier export, so a re-export with fewer rallies leaves no stale rally_NN files behind
-    for old in [*out_dir.glob("rally_*.mp4"), *out_dir.glob("*_compilation.mp4")]:
+    for old in [*out_dir.glob("rally_*.mp4"), *out_dir.glob("*_compilation.mp4"), *out_dir.glob("*_Kapitel.txt")]:
         old.unlink(missing_ok=True)
     total = sum(r.end - r.start for r in rallies)
     note, kbps = "", None
@@ -116,4 +163,9 @@ def export(video: Path, rallies, out_dir: Path, individual: bool = True, compila
                 note = f"Zusammenschnitt {mb:.0f} MB (Limit {max_mb:.0f} MB)"
                 if mb > max_mb:
                     note += " – Limit trotz niedriger Qualität nicht erreicht, bitte weniger Rallies oder ein größeres Limit wählen"
+        # chapter marks, so a player like VLC can jump from rally to rally
+        names = titles or [f"Ballwechsel {i}" for i in range(1, len(parts) + 1)]
+        chapters = chapter_list([_seconds(p) for p in parts], names)
+        add_chapters(comp, chapters)
+        (out_dir / f"{video.stem}_Kapitel.txt").write_text(timestamp_list(chapters), encoding="utf-8")
     return {"clips": parts, "compilation": comp, "note": note}

@@ -63,6 +63,10 @@ class Sandbox(unittest.TestCase):
         self.client = review.app.test_client()
 
     def tearDown(self):
+        # let background jobs finish first: one that is still running would write into the real folders once the
+        # paths below are restored
+        for job in review.JOBS.snapshot():
+            review.JOBS.wait(job["name"], timeout=10)
         for (mod, name), value in self._saved.items():
             setattr(mod, name, value)
         review._index_cache["at"] = 0.0

@@ -97,6 +97,8 @@ export async function mount(root, params, app) {
   function moreMenu(e, v) {
     const r = e.currentTarget.getBoundingClientRect();
     app.menu(r.left, r.bottom + 4, [
+      {label: '📺 Vorführen', disabled: !v.total, run: () => app.go(`#/present/${enc(v.id)}`)},
+      '-',
       {label: '↻ Komplett neu einlesen …', run: async () => { if (await resetVideo(v)) load(); }},
       '-',
       {label: '✕ Aus der Liste entfernen …', run: async () => { if (await removeVideo(v)) load(); }},
