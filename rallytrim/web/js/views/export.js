@@ -59,6 +59,7 @@ export async function mount(root, {key}, app) {
   const save = () => { pref.set('exp_include', o.include); pref.set('exp_quality', o.quality); pref.set('exp_maxmb', o.max_mb); pref.set('exp_individual', o.individual); pref.set('exp_compilation', o.compilation); };
   const body = h('div');
   page.append(h('div', {class: 'row'}, h('h2', {}, 'Exportieren'), h('span', {class: 'dim'}, v.name), h('span', {class: 'grow'}),
+    h('button', {title: 'Optional: Anfang und Ende jedes Ballwechsels vorher genau zuschneiden', onclick: () => app.go(`#/trim/${enc(key)}`)}, '✂ Feinschnitt (optional)'),
     h('button', {title: 'Die Ballwechsel direkt hier im Vollbild zeigen, ohne Export', onclick: () => app.go(`#/present/${enc(key)}`)}, '📺 Vorführen'),
     h('button', {onclick: () => app.go(`#/review/${enc(key)}`)}, '← Zurück zum Prüfen')), body);
 

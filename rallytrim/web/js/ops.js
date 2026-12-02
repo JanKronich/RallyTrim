@@ -232,3 +232,25 @@ export function playlist(rallies, cuts, onlyStars) {
   }
   return out;
 }
+
+/** Move one border for the fine trim: never into a neighbour or a cut range (nothing gets merged by accident),
+ *  at least MIN_LEN long. The moved Ballwechsel counts as edited and confirmed. */
+export function trimEdge(rallies, cuts, id, edge, t, duration = Infinity) {
+  const r = rallies.find(x => x.id === id);
+  if (!r) return rallies;
+  const others = [...rallies.filter(x => x.id !== id), ...(cuts || [])];
+  let lo = 0, hi = duration;
+  if (edge === 'start') {
+    for (const x of others) if (x.end <= r.start + 0.001) lo = Math.max(lo, x.end);
+    t = clamp(t, lo, r.end - MIN_LEN);
+  } else {
+    for (const x of others) if (x.start >= r.end - 0.001) hi = Math.min(hi, x.start);
+    t = clamp(t, r.start + MIN_LEN, hi);
+  }
+  return rallies.map(x => {
+    if (x.id !== id) return x;
+    const n = {...x, [edge]: r2(t), edited: true, status: x.status === 'pending' ? 'accepted' : x.status};
+    delete n.auto;
+    return n;
+  });
+}

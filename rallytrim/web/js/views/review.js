@@ -100,6 +100,7 @@ export async function mount(root, {key}, app) {
             h('button', {onclick: () => cutTo('head'), title: 'Alles vom Anfang bis zur Abspielposition nicht verwenden'}, '✂ Anfang bis hier'),
             h('button', {class: 'bad', onclick: reread, title: 'Alles verwerfen, was für dieses Video berechnet wurde, und von Grund auf neu erkennen (deine Prüfung wird vorher gesichert)'}, '↻ Komplett neu einlesen …'),
             h('button', {onclick: () => cutTo('tail'), title: 'Alles ab der Abspielposition bis zum Ende nicht verwenden'}, '✂ Ende ab hier'))),
+        h('button', {title: 'Optional: nur Anfang und Ende jedes Ballwechsels durchgehen und genau zuschneiden. Exportieren geht auch ohne.', onclick: () => app.go(`#/trim/${enc(key)}`)}, '✂ Feinschnitt (optional)'),
         h('button', {title: 'Die Ballwechsel nacheinander im Vollbild zeigen, z. B. im Training', onclick: () => app.go(`#/present/${enc(key)}`)}, '📺 Vorführen'),
         h('button', {class: 'primary', onclick: () => app.go(`#/export/${enc(key)}`)}, 'Weiter zum Export →')))));
 

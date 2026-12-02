@@ -29,6 +29,7 @@ Then double-click **Start.bat** (or run `python -m rallytrim review`). Your brow
 ## Using it
 1. **Videos**: open a video or a folder, or drag them onto the window (dropped files are copied into `Videos/`). Each video is a card with picture and progress. (Videos in a `Videos/` folder next to the program are listed automatically.)
 2. **Prüfen** (review): drag a border to move start or end, drag on free space for a new rally, drag a border onto the neighbour to merge, double-click to split, right-click for all commands. ✓/✗ (K/X) confirm or reject. **▶ Durchschauen** plays the proposals one after another, **🔍 Lücken** plays everything that is not yet a rally (N marks a missed one). **★** (H) marks highlights. When nothing is open: **✓ Video fertig**. The **?** button lists all mouse actions and keys.
+Optionally, **✂ Feinschnitt** then goes through only the starts and ends to trim them exactly.
 3. **Exportieren**: everything except rejected rallies, only confirmed ones or only highlights; the expected size is shown before you start, and the files go to `Exporte/<video name>/`.
 
 A video can be read in anew or taken off the list from the **⋯** menu of its card; your review is saved to `labels/manual/_ersetzt/` first.

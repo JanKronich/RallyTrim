@@ -161,3 +161,12 @@ button.star { border-color: var(--warn); color: var(--warn); }
 .present .strip i { flex: 1; height: 10px; border-radius: 3px; background: #3a454b; cursor: pointer; }
 .present .strip i.star { background: #8a7130; }
 .present .strip i.cur { background: var(--accent); }
+
+/* fine trim */
+.trim-panel { background: #14181a; padding: 8px 14px 0; text-align: center; }
+.trim-info { font-size: 17px; margin-bottom: 6px; }
+.trim-bar { position: relative; height: 18px; background: #2a3236; border-radius: 4px; overflow: hidden; max-width: 900px; margin: 0 auto; }
+.trim-bar i { position: absolute; top: 0; bottom: 0; }
+.trim-bar .keep { background: rgba(74, 210, 149, .45); }
+.trim-bar .edge { width: 4px; margin-left: -2px; background: var(--accent); }
+.trim-bar .pos { width: 2px; background: var(--warn); }

@@ -2,6 +2,9 @@
 
 The version is shown in the app header and with `python -m rallytrim --version`.
 
+## 1.3.0 (2026-12-02)
+- Fine trim ("✂ Feinschnitt (optional)" in the review sidebar and on the export page): goes through only the first and last 2 seconds of every Ballwechsel (except rejected ones). Arrow keys move the border by 0.3 s (Shift: 0.1 s), I sets it to the frame shown, V also shows what is cut off, Enter goes on, Up goes back, Ctrl+Z undoes. Borders never run into a neighbour or a cut range. Changes are saved right away; it resumes where you stopped. Exporting works without it.
+
 ## 1.2.0 (2026-12-02)
 - Chapter marks in the compilation: players with chapter support (e.g. VLC) jump from rally to rally; highlights carry a ★. A timestamp list (`..._Kapitel.txt`) is written next to it.
 - Presentation mode ("📺 Vorführen" on the export page, in the review sidebar and the ⋯ menu of a video): shows the rallies one after another straight from the video, without exporting. Previous/next/again, pause, slow motion (0.5× and 0.25×), loop one rally, advance automatically, highlights only, full screen. Keys: ← → (or Page Up/Down of a presentation remote), Space, R, S, L, A, H, F, Esc.

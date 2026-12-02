@@ -8,8 +8,9 @@ import * as review from './views/review.js';
 import * as exporter from './views/export.js';
 import * as settings from './views/settings.js';
 import * as present from './views/present.js';
+import * as trim from './views/trim.js';
 
-const views = {videos: library, review, export: exporter, settings, present};
+const views = {videos: library, review, export: exporter, settings, present, trim};
 let current = null; // {name, key, unmount}
 
 export const app = {
@@ -31,7 +32,7 @@ export const app = {
 async function route() {
   const [, name = 'videos', key = null] = location.hash.split('/');
   const view = views[name] ? name : 'videos';
-  const k = view === 'review' || view === 'export' || view === 'present' ? (key ? decodeURIComponent(key) : app.lastKey) : null;
+  const k = view === 'review' || view === 'export' || view === 'present' || view === 'trim' ? (key ? decodeURIComponent(key) : app.lastKey) : null;
   if (view !== 'videos' && view !== 'settings' && !k) { location.hash = '#/videos'; return; }
   if ((view === 'review' || view === 'export') && !key) { location.replace(`#/${view}/${encodeURIComponent(k)}`); return; }
   if (current && current.name === view && current.key === k) return;

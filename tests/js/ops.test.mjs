@@ -142,3 +142,16 @@ test('presentation playlist: no rejected, cut ranges left out, highlights only',
   assert.deepEqual(list.map(r => [r.start, r.end]), [[10, 20], [40, 44], [46, 50]]);
   assert.deepEqual(ops.playlist(rs, [], true).map(r => r.start), [10]);
 });
+
+test('fine trim moves a border without touching the neighbours', () => {
+  const rs = base();                                   // a 10-20, b 30-40, c 50-55
+  const get = (l, id) => l.find(r => r.id === id);
+  assert.equal(get(ops.trimEdge(rs, [], 'a', 'end', 20.3), 'a').end, 20.3);
+  assert.equal(get(ops.trimEdge(rs, [], 'a', 'end', 99), 'a').end, 30);          // stops at the next one
+  assert.equal(get(ops.trimEdge(rs, [], 'b', 'start', 5), 'b').start, 20);       // stops at the previous one
+  assert.equal(get(ops.trimEdge(rs, [{start: 22, end: 26}], 'b', 'start', 0), 'b').start, 26);   // and at a cut range
+  assert.equal(get(ops.trimEdge(rs, [], 'a', 'start', 99), 'a').start, 19.5);    // keeps the minimum length
+  const moved = get(ops.trimEdge(rs, [], 'a', 'start', 11), 'a');
+  assert.deepEqual([moved.edited, moved.status], [true, 'accepted']);
+  assert.equal(ops.trimEdge(rs, [], 'a', 'end', 99).length, 3);                  // never merged
+});
