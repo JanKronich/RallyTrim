@@ -43,6 +43,24 @@ class Compilation(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_several_qualities_in_one_run(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            src = tmp / "Spiel ü.mp4"
+            subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=640x480:rate=30:duration=12", "-f", "lavfi",
+                            "-i", "sine=duration=12", "-shortest", "-pix_fmt", "yuv420p", str(src)], check=True)
+            rallies = [Rally(1, 3, 0), Rally(5, 8, 0)]
+            res = export(src, rallies, tmp / "out", quality=["size", "compact", "original"], max_mb=50)
+            names = sorted(p.name for p in (tmp / "out").glob("*_compilation.mp4"))
+            self.assertEqual(names, ["Spiel ü_kompakt_compilation.mp4", "Spiel ü_original_compilation.mp4", "Spiel ü_verschicken_compilation.mp4"])
+            self.assertEqual([q for q, _, _ in res["compilations"]], ["original", "compact", "size"])
+            self.assertEqual(len(list((tmp / "out").glob("rally_*.mp4"))), 2)  # the clips only once
+            # a later export with one quality removes the others and uses the plain name again
+            export(src, rallies, tmp / "out", quality="original", individual=False)
+            self.assertEqual([p.name for p in (tmp / "out").glob("*.mp4")], ["Spiel ü_compilation.mp4"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

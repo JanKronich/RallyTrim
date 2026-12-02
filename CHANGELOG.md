@@ -2,6 +2,9 @@
 
 The version is shown in the app header and with `python -m rallytrim --version`.
 
+## 1.3.1 (2026-12-02)
+- Export in several qualities at once (e.g. Original and "Zum Verschicken"): tick more than one quality card. There is one compilation per quality (named `<video>_original_compilation.mp4`, `..._verschicken_...` and so on); the single clips are written once, in the best quality chosen. The expected size is shown per quality.
+
 ## 1.3.0 (2026-12-02)
 - Fine trim ("✂ Feinschnitt (optional)" in the review sidebar and on the export page): goes through only the first and last 2 seconds of every Ballwechsel (except rejected ones). Arrow keys move the border by 0.3 s (Shift: 0.1 s), I sets it to the frame shown, V also shows what is cut off, Enter goes on, Up goes back, Ctrl+Z undoes. Borders never run into a neighbour or a cut range. Changes are saved right away; it resumes where you stopped. Exporting works without it.
 

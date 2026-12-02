@@ -11,7 +11,8 @@ const QUALITY = [
 
 export async function mount(root, {key}, app) {
   let dead = false;
-  const o = {include: pref.get('exp_include', 'all'), quality: pref.get('exp_quality', 'original'), max_mb: pref.get('exp_maxmb', 180),
+  const saved = [].concat(pref.get('exp_qualities', pref.get('exp_quality', 'original'))).filter(q => QUALITY.some(([k]) => k === q));
+  const o = {include: pref.get('exp_include', 'all'), qualities: saved.length ? saved : ['original'], max_mb: pref.get('exp_maxmb', 180),
     individual: pref.get('exp_individual', true), compilation: pref.get('exp_compilation', true)};
   const [vids, rev] = await Promise.all([api('/api/videos'), api(`/api/review/${enc(key)}`)]);
   const v = Array.isArray(vids) ? vids.find(x => x.id === key) : null;
@@ -39,12 +40,17 @@ export async function mount(root, {key}, app) {
     if (!pick().length || !(o.individual || o.compilation)) { sizeBox.textContent = ''; return; }
     sizeBox.textContent = 'Dateigröße wird geschätzt …';
     estTimer = setTimeout(async () => {
-      const r = await api(`/api/estimate/${enc(key)}`, JSONPOST({include: o.include, quality: o.quality, max_mb: o.max_mb}));
-      if (dead || no !== estNo) return;
-      if (!r.ok) { sizeBox.textContent = r.msg || ''; return; }
-      const parts = [];
-      if (o.compilation) parts.push(r.limited ? `Zusammenschnitt höchstens ${mbText(o.max_mb)}` : `Zusammenschnitt etwa ${mbText(r.compilation_mb)}`);
-      if (o.individual) parts.push(`Einzelclips zusammen etwa ${mbText(r.mb)}`);
+      const chosen = ordered(), parts = [];
+      let clips = null;
+      for (const q of chosen) { // one after the other: each measurement is a few short encodes
+        const r = await api(`/api/estimate/${enc(key)}`, JSONPOST({include: o.include, quality: q, max_mb: o.max_mb}));
+        if (dead || no !== estNo) return;
+        if (!r.ok) { sizeBox.textContent = r.msg || ''; return; }
+        const name = chosen.length > 1 ? `Zusammenschnitt „${QUALITY.find(([k]) => k === q)[1]}“` : 'Zusammenschnitt';
+        if (o.compilation) parts.push(r.limited ? `${name} höchstens ${mbText(o.max_mb)}` : `${name} etwa ${mbText(r.compilation_mb)}`);
+        if (clips == null) clips = r.mb; // the clips are written once, in the best quality chosen
+      }
+      if (o.individual) parts.push(`Einzelclips zusammen etwa ${mbText(clips)}`);
       sizeBox.textContent = `Geschätzte Größe: ${parts.join(' · ')} (aus kurzen Proben; meist auf etwa 20 % genau)`;
     }, 300);
   }
@@ -54,9 +60,16 @@ export async function mount(root, {key}, app) {
   const result = h('div');
   const choice = (group, value, label, sub) => h('button', {class: 'choice' + (o[group] === value ? ' on' : ''), onclick: () => { o[group] = value; save(); draw(); }},
     h('b', {}, label), h('span', {class: 'dim small'}, sub));
+  const ordered = () => QUALITY.map(([k]) => k).filter(k => o.qualities.includes(k));
+  const qualityCard = (value, label, sub) => h('button', {class: 'choice' + (o.qualities.includes(value) ? ' on' : ''), 'aria-pressed': String(o.qualities.includes(value)), onclick: () => {
+    const on = o.qualities.includes(value);
+    if (on && o.qualities.length === 1) return toast('Mindestens eine Qualität muss gewählt sein.', {ms: 2000});
+    o.qualities = on ? o.qualities.filter(q => q !== value) : [...o.qualities, value];
+    save(); draw();
+  }}, h('b', {}, `${o.qualities.includes(value) ? '☑' : '☐'} ${label}`), h('span', {class: 'dim small'}, sub));
   const maxIn = h('input', {type: 'number', min: 5, max: 5000, step: 5, value: o.max_mb, style: {width: '90px'}, onchange: () => { o.max_mb = parseFloat(maxIn.value) || 180; save(); estimate(); }});
   const box = (name, label) => h('label', {class: 'row'}, h('input', {type: 'checkbox', checked: o[name], onchange: e => { o[name] = e.target.checked; save(); draw(); }}), label);
-  const save = () => { pref.set('exp_include', o.include); pref.set('exp_quality', o.quality); pref.set('exp_maxmb', o.max_mb); pref.set('exp_individual', o.individual); pref.set('exp_compilation', o.compilation); };
+  const save = () => { pref.set('exp_include', o.include); pref.set('exp_qualities', o.qualities); pref.set('exp_maxmb', o.max_mb); pref.set('exp_individual', o.individual); pref.set('exp_compilation', o.compilation); };
   const body = h('div');
   page.append(h('div', {class: 'row'}, h('h2', {}, 'Exportieren'), h('span', {class: 'dim'}, v.name), h('span', {class: 'grow'}),
     h('button', {title: 'Optional: Anfang und Ende jedes Ballwechsels vorher genau zuschneiden', onclick: () => app.go(`#/trim/${enc(key)}`)}, '✂ Feinschnitt (optional)'),
@@ -79,9 +92,10 @@ export async function mount(root, {key}, app) {
         h('div', {style: {marginTop: '12px'}}, statBox),
         o.include === 'starred' ? h('div', {class: 'dim small', style: {marginTop: '8px'}}, 'Ein neuer Export ersetzt den vorherigen Export dieses Videos im Exportordner. Willst du beide behalten, lade den ersten vorher herunter.') : '',
         n('pending') && o.include === 'all' ? h('div', {class: 'dim small', style: {marginTop: '8px'}}, 'Noch offene Vorschläge werden mit exportiert. Was kein Ballwechsel ist, vorher beim Prüfen mit ✗ verwerfen.') : ''),
-      h('div', {class: 'panel'}, h('h3', {}, 'Qualität'),
-        h('div', {class: 'cards'}, QUALITY.map(([k, l, sub]) => choice('quality', k, l, sub))),
-        o.quality === 'size' ? h('div', {class: 'row', style: {marginTop: '10px'}}, 'Zusammenschnitt höchstens', maxIn, 'MB',
+      h('div', {class: 'panel'}, h('h3', {}, 'Qualität (auch mehrere gleichzeitig)'),
+        h('div', {class: 'cards'}, QUALITY.map(([k, l, sub]) => qualityCard(k, l, sub))),
+        o.qualities.length > 1 ? h('div', {class: 'dim small', style: {marginTop: '8px'}}, 'Je Qualität entsteht ein eigener Zusammenschnitt. Die Einzelclips gibt es einmal, in der besten gewählten Qualität.') : '',
+        o.qualities.includes('size') ? h('div', {class: 'row', style: {marginTop: '10px'}}, 'Zusammenschnitt höchstens', maxIn, 'MB',
           h('span', {class: 'dim small'}, 'Ist er schon kleiner, bleibt er in Originalqualität. Einzelclips bleiben in Originalqualität.')) : ''),
       h('div', {class: 'panel'}, h('h3', {}, 'Ausgabe'),
         h('div', {class: 'row', style: {gap: '22px'}}, box('compilation', 'Zusammenschnitt (ein Video mit allen Ballwechseln)'), box('individual', 'Einzelclips (eine Datei pro Ballwechsel)'))),
@@ -92,7 +106,7 @@ export async function mount(root, {key}, app) {
   }
 
   async function run() {
-    const r = await api(`/api/export/${enc(key)}`, JSONPOST({include: o.include, quality: o.quality, max_mb: o.max_mb, individual: o.individual, compilation: o.compilation}));
+    const r = await api(`/api/export/${enc(key)}`, JSONPOST({include: o.include, qualities: ordered(), max_mb: o.max_mb, individual: o.individual, compilation: o.compilation}));
     if (!r.ok) return toast(r.msg || 'Export ging nicht.', {kind: 'err'});
     exportBtn.disabled = true; prog.hidden = false;
     const j = await waitJob(`export:${key}`, j => {
@@ -108,15 +122,17 @@ export async function mount(root, {key}, app) {
   async function showFiles() {
     const files = await api(`/api/export-files/${enc(key)}`);
     if (dead || !Array.isArray(files) || !files.length) { result.replaceChildren(); return; }
-    const comp = files.find(f => f.compilation), clips = files.filter(f => !f.compilation);
+    const comps = files.filter(f => f.compilation), clips = files.filter(f => !f.compilation);
+    const comp = comps.find(f => f.name.includes('_original_')) || comps[0];
+    const kind = f => ({original: 'Original', kompakt: 'Kompakt', '720p': 'Klein (720p)', verschicken: 'Zum Verschicken'})[(/_(original|kompakt|720p|verschicken)_compilation\.mp4$/.exec(f.name) || [])[1]];
     result.replaceChildren(h('div', {class: 'panel'},
-      h('div', {class: 'row'}, h('h3', {style: {margin: 0}}, `Fertig: ${clips.length} Einzelclips${comp ? ' + Zusammenschnitt' : ''}`), h('span', {class: 'grow'}),
+      h('div', {class: 'row'}, h('h3', {style: {margin: 0}}, `Fertig: ${clips.length} Einzelclips${comps.length ? ` + ${comps.length > 1 ? `${comps.length} Zusammenschnitte` : 'Zusammenschnitt'}` : ''}`), h('span', {class: 'grow'}),
         h('button', {onclick: async () => { const r = await api(`/api/open-export/${enc(key)}`, {method: 'POST'}); if (!r.ok) toast(r.msg); }}, '📂 Ordner öffnen')),
       comp ? h('video', {src: `/media/export/${enc(key)}/${enc(comp.name)}`, controls: true, preload: 'metadata', style: {width: '100%', maxHeight: '40vh', background: '#000', borderRadius: '8px', margin: '10px 0'}}) : '',
       h('div', {class: 'row', style: {marginBottom: '8px'}},
-        comp ? h('a', {class: 'btn primary', href: `/download/${enc(key)}/${enc(comp.name)}`}, `⬇ Zusammenschnitt (${comp.mb} MB)`) : '',
+        comps.map(f => h('a', {class: 'btn primary', href: `/download/${enc(key)}/${enc(f.name)}`}, `⬇ ${kind(f) ? `Zusammenschnitt ${kind(f)}` : 'Zusammenschnitt'} (${f.mb} MB)`)),
         h('a', {class: 'btn primary', href: `/download-zip/${enc(key)}`}, `⬇ Alles als ZIP (${files.reduce((a, f) => a + f.mb, 0).toFixed(1)} MB)`)),
-      comp ? h('div', {class: 'dim small', style: {marginBottom: '8px'}}, 'Der Zusammenschnitt hat Kapitelmarken: in VLC springst du mit „Nächstes/Vorheriges Kapitel“ von Ballwechsel zu Ballwechsel. Daneben liegt eine Zeitstempel-Liste (…_Kapitel.txt).') : '',
+      comps.length ? h('div', {class: 'dim small', style: {marginBottom: '8px'}}, 'Der Zusammenschnitt hat Kapitelmarken: in VLC springst du mit „Nächstes/Vorheriges Kapitel“ von Ballwechsel zu Ballwechsel. Daneben liegt eine Zeitstempel-Liste (…_Kapitel.txt).') : '',
       clips.length ? h('div', {class: 'files'}, clips.map((f, i) => h('a', {href: `/download/${enc(key)}/${enc(f.name)}`, title: `${f.mb} MB`}, `⬇ Ballwechsel ${i + 1}`))) : ''));
   }
 

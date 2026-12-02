@@ -179,6 +179,12 @@ class ExportOptions(Sandbox):
         self.assertEqual(r.status_code, 400)
         self.assertIn("★", r.get_json()["msg"])
 
+    def test_several_qualities_at_once(self):
+        self.assertEqual(self.run_export({"include": "all", "qualities": ["original", "size"], "max_mb": 100}).status_code, 200)
+        self.assertEqual(self.calls[-1][1]["quality"], ["original", "size"])
+        self.assertEqual(self.run_export({"qualities": ["original", "huge"]}).status_code, 400)
+        self.assertEqual(self.run_export({"qualities": ["size"], "max_mb": 1}).status_code, 400)
+
     def test_outputs_and_validation(self):
         self.run_export({"include": "all", "individual": False, "compilation": True})
         self.assertEqual((self.calls[-1][1]["individual"], self.calls[-1][1]["compilation"]), (False, True))

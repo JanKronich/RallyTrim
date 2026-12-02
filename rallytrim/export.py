@@ -113,59 +113,96 @@ def add_chapters(video_file: Path, chapters):
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+QUALITIES = ("original", "compact", "small", "size")  # best first
+FILE_LABELS = {"original": "original", "compact": "kompakt", "small": "720p", "size": "verschicken"}
+
+
+def _preset_of(quality: str) -> str:
+    return "original" if quality == "size" else quality  # the size limit starts from original quality
+
+
+def compilation_name(video: Path, quality: str, several: bool) -> str:
+    return f"{video.stem}_{FILE_LABELS[quality]}_compilation.mp4" if several else f"{video.stem}_compilation.mp4"
+
+
 def export(video: Path, rallies, out_dir: Path, individual: bool = True, compilation: bool = True, progress=None,
-           quality: str = "original", max_mb: float | None = None, titles: list[str] | None = None):
-    """quality: 'original' | 'compact' | 'small' | 'size'. With 'size' the compilation is encoded to stay under max_mb
-    (resolution is lowered automatically if needed) and the single clips use the same resolution.
-    Returns {'clips': [...], 'compilation': Path|None, 'note': str}."""
+           quality="original", max_mb: float | None = None, titles: list[str] | None = None):
+    """quality: 'original' | 'compact' | 'small' | 'size', or a list of several of them: then there is one compilation per
+    quality. The single clips are written once, in the best quality chosen. With 'size' the compilation is encoded to
+    stay under max_mb (resolution is lowered automatically if needed).
+    Returns {'clips': [...], 'compilation': first Path|None, 'compilations': [(quality, Path, note)], 'note': str}."""
+    chosen = [quality] if isinstance(quality, str) else list(quality)
+    qualities = [q for q in QUALITIES if q in chosen]
+    if not qualities or len(qualities) != len(set(chosen)):
+        raise ValueError("Unbekannte Qualität.")
+    if "size" in qualities and (not max_mb or max_mb <= 0):
+        raise ValueError("Für das Größenlimit wird eine maximale Größe in MB gebraucht.")
     out_dir.mkdir(parents=True, exist_ok=True)
     # remove files of an earlier export, so a re-export with fewer rallies leaves no stale rally_NN files behind
     for old in [*out_dir.glob("rally_*.mp4"), *out_dir.glob("*_compilation.mp4"), *out_dir.glob("*_Kapitel.txt")]:
         old.unlink(missing_ok=True)
     total = sum(r.end - r.start for r in rallies)
-    note, kbps = "", None
-    if quality == "size":
-        if not max_mb or max_mb <= 0:
-            raise ValueError("Für das Größenlimit wird eine maximale Größe in MB gebraucht.")
-        kbps, height = size_plan(total, max_mb)
-        p = PRESETS["original"]  # clips stay in original quality; only the compilation is fitted to the limit
-        enc = _enc_args(p["crf"], p["height"], p["abitrate"])
-    else:
-        p = PRESETS[quality]
-        enc = _enc_args(p["crf"], p["height"], p["abitrate"])
-    parts = []
-    for i, r in enumerate(rallies, 1):
-        if progress:
-            progress((i - 1) / (len(rallies) + 1), f"Rally {i}/{len(rallies)} wird geschnitten")
-        name = f"rally_{i:02d}_{int(r.start)}s_to_{int(round(r.end))}s.mp4"
-        target = out_dir / name if individual else Path(tempfile.mkdtemp()) / name
-        cut(video, r.start, r.end, target, enc)
-        parts.append(target)
-    comp = None
-    if compilation and parts:
-        if progress:
-            progress(len(rallies) / (len(rallies) + 1), "Zusammenschnitt wird erstellt")
-        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
-            f.writelines(f"file '{p.resolve().as_posix()}'\n" for p in parts)
-        comp = out_dir / f"{video.stem}_compilation.mp4"
-        joined = comp if quality != "size" else Path(tempfile.mkdtemp()) / "joined.mp4"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", f.name, "-c", "copy", str(joined)], check=True)
-        Path(f.name).unlink(missing_ok=True)
-        if quality == "size":
-            if joined.stat().st_size <= max_mb * 1048576 * 0.98:  # already under the limit: keep the original quality
-                shutil.copy(joined, comp)
-                note = f"Zusammenschnitt {comp.stat().st_size / 1048576:.0f} MB, schon unter dem Limit von {max_mb:.0f} MB (Originalqualität)"
-            else:  # too big: re-encode to use the whole size budget
-                _two_pass(joined, comp, kbps, height)
-                if comp.stat().st_size > max_mb * 1048576:  # rare: retry once with a lower bitrate
-                    _two_pass(joined, comp, int(kbps * 0.85), height)
-                mb = comp.stat().st_size / 1048576
-                note = f"Zusammenschnitt {mb:.0f} MB (Limit {max_mb:.0f} MB)"
-                if mb > max_mb:
-                    note += " – Limit trotz niedriger Qualität nicht erreicht, bitte weniger Rallies oder ein größeres Limit wählen"
-        # chapter marks, so a player like VLC can jump from rally to rally
-        names = titles or [f"Ballwechsel {i}" for i in range(1, len(parts) + 1)]
-        chapters = chapter_list([_seconds(p) for p in parts], names)
-        add_chapters(comp, chapters)
-        (out_dir / f"{video.stem}_Kapitel.txt").write_text(timestamp_list(chapters), encoding="utf-8")
-    return {"clips": parts, "compilation": comp, "note": note}
+    # every encoding (preset) is cut only once; 'original' and 'size' share theirs
+    presets = list(dict.fromkeys(_preset_of(q) for q in qualities)) if compilation else [_preset_of(qualities[0])]
+    steps = len(rallies) * len(presets) + (len(qualities) if compilation else 0) or 1
+    done = 0
+    parts: dict[str, list[Path]] = {}
+    work = Path(tempfile.mkdtemp())
+    try:
+        for n, preset in enumerate(presets):
+            p = PRESETS[preset]
+            enc = _enc_args(p["crf"], p["height"], p["abitrate"])
+            keep = individual and n == 0  # the single clips: the first preset is the best one
+            folder = out_dir if keep else work / preset
+            folder.mkdir(parents=True, exist_ok=True)
+            parts[preset] = []
+            for i, r in enumerate(rallies, 1):
+                if progress:
+                    progress(done / steps, f"Rally {i}/{len(rallies)} wird geschnitten" + (f" ({FILE_LABELS[preset]})" if len(presets) > 1 else ""))
+                target = folder / f"rally_{i:02d}_{int(r.start)}s_to_{int(round(r.end))}s.mp4"
+                cut(video, r.start, r.end, target, enc)
+                parts[preset].append(target)
+                done += 1
+        compilations = []
+        if compilation and rallies:
+            names = titles or [f"Ballwechsel {i}" for i in range(1, len(rallies) + 1)]
+            chapters = None
+            for q in qualities:
+                if progress:
+                    progress(done / steps, "Zusammenschnitt wird erstellt" + (f" ({FILE_LABELS[q]})" if len(qualities) > 1 else ""))
+                pieces = parts[_preset_of(q)]
+                comp = out_dir / compilation_name(video, q, len(qualities) > 1)
+                note = _join(pieces, comp, q, total, max_mb, work)
+                # chapter marks, so a player like VLC can jump from rally to rally
+                chapters = chapter_list([_seconds(p) for p in pieces], names)
+                add_chapters(comp, chapters)
+                compilations.append((q, comp, note))
+                done += 1
+            (out_dir / f"{video.stem}_Kapitel.txt").write_text(timestamp_list(chapters), encoding="utf-8")
+        clips = parts[presets[0]] if individual else []
+        return {"clips": clips, "compilation": compilations[0][1] if compilations else None, "compilations": compilations,
+                "note": " ".join(note for _, _, note in compilations if note)}
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def _join(pieces, comp: Path, quality: str, total: float, max_mb: float | None, work: Path) -> str:
+    """Join the pieces into comp; for 'size' re-encode if that is too big. Returns a note for the user."""
+    listing = work / "list.txt"
+    listing.write_text("".join(f"file '{p.resolve().as_posix()}'\n" for p in pieces), encoding="utf-8")
+    joined = comp if quality != "size" else work / "joined.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(listing), "-c", "copy", str(joined)], check=True)
+    if quality != "size":
+        return ""
+    if joined.stat().st_size <= max_mb * 1048576 * 0.98:  # already under the limit: keep the original quality
+        shutil.copy(joined, comp)
+        return f"Zusammenschnitt {comp.stat().st_size / 1048576:.0f} MB, schon unter dem Limit von {max_mb:.0f} MB (Originalqualität)."
+    kbps, height = size_plan(total, max_mb)  # too big: re-encode to use the whole size budget
+    _two_pass(joined, comp, kbps, height)
+    if comp.stat().st_size > max_mb * 1048576:  # rare: retry once with a lower bitrate
+        _two_pass(joined, comp, int(kbps * 0.85), height)
+    mb = comp.stat().st_size / 1048576
+    if mb > max_mb:
+        return (f"Zusammenschnitt {mb:.0f} MB (Limit {max_mb:.0f} MB) – Limit trotz niedriger Qualität nicht erreicht, "
+                "bitte weniger Rallies oder ein größeres Limit wählen.")
+    return f"Zusammenschnitt {mb:.0f} MB (Limit {max_mb:.0f} MB)."

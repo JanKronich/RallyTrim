@@ -744,11 +744,11 @@ def api_export(key):
     if not (individual or compilation):
         return jsonify({"ok": False, "msg": "Bitte Einzelclips und/oder Zusammenschnitt wählen."}), 400
     out = export_dir(v)
-    quality = body.get("quality", "original")
+    qualities = body.get("qualities") or [body.get("quality", "original")]
     max_mb = body.get("max_mb")
-    if quality not in ("original", "compact", "small", "size"):
+    if not isinstance(qualities, list) or not all(q in ("original", "compact", "small", "size") for q in qualities):
         return jsonify({"ok": False, "msg": "Unbekannte Qualität."}), 400
-    if quality == "size":
+    if "size" in qualities:
         try:
             max_mb = float(max_mb)
         except (TypeError, ValueError):
@@ -759,13 +759,12 @@ def api_export(key):
     def fn(report):
         out.mkdir(parents=True, exist_ok=True)
         (out / ".source").write_text(str(v.resolve()), encoding="utf-8")
-        res = export(v, acc, out, progress=lambda f, t: report(f, t), quality=quality, max_mb=max_mb,
+        res = export(v, acc, out, progress=lambda f, t: report(f, t), quality=qualities, max_mb=max_mb,
                      individual=individual, compilation=compilation, titles=chapter_titles(d, acc))
-        label = {"original": "Original", "compact": "Kompakt", "small": "Klein (720p)", "size": f"Größenlimit {max_mb or 0:.0f} MB"}[quality]
-        msg = f"{len(acc)} Ballwechsel exportiert (Qualität: {label})."
-        if res["compilation"]:
-            mb = res["compilation"].stat().st_size / 1048576
-            msg += f" {res['note']}." if quality == "size" else f" Zusammenschnitt: {mb:.1f} MB."
+        labels = {"original": "Original", "compact": "Kompakt", "small": "Klein (720p)", "size": f"Größenlimit {max_mb or 0:.0f} MB"}
+        msg = f"{len(acc)} Ballwechsel exportiert (Qualität: {', '.join(labels[q] for q in qualities)})."
+        for q, path, note in res.get("compilations", []):
+            msg += f" {note}" if note else f" {labels[q]}: {path.stat().st_size / 1048576:.1f} MB."
         return msg
 
     name = f"export:{key}"

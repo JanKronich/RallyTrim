@@ -6,7 +6,7 @@ shows changes that are not visible at first sight, and it reveals a dashboard th
 import hashlib
 from pathlib import Path
 
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 
 _ROOT = Path(__file__).resolve().parent
 
